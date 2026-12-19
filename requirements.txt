@@ -2,3 +2,5 @@ fastapi
 uvicorn
 httpx
 faster-whisper
+imageio-ffmpeg
+python-multipart
