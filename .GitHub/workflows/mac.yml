@@ -1,0 +1,30 @@
+name: Build Mac app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -r requirements.txt pywebview pyinstaller
+      - name: Build
+        run: >
+          pyinstaller --noconfirm --windowed --name "Sample Finder"
+          --add-data "app/static:app/static"
+          --collect-all faster_whisper --collect-all ctranslate2
+          --collect-all imageio_ffmpeg --collect-all av
+          --collect-submodules uvicorn
+          --hidden-import multipart --hidden-import python_multipart
+          desktop.py
+      - name: Zip
+        run: cd dist && zip -r SampleFinder-mac.zip "Sample Finder.app"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "mac-${{ github.run_number }}" dist/SampleFinder-mac.zip --title "Mac build ${{ github.run_number }}"
