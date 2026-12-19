@@ -3,37 +3,39 @@
 <head>
 <meta charset="utf-8">
 <title>Sample Finder</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#14110f">
-<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{--bg:#f3efe6;--fg:#1c1814;--mut:#6b6359;--line:#cfc7b8;--acc:#b3261e}
 @media (prefers-color-scheme:dark){:root{--bg:#14110f;--fg:#efe9dd;--mut:#9a9184;--line:#3a342d;--acc:#ff8a6b}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Georgia,serif;
-padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Georgia,serif;padding:0 16px}
 main{max-width:640px;margin:0 auto;padding:24px 0 48px}
 h1{font-size:2rem;margin:0 0 4px;letter-spacing:-.02em}
+h2.sec{font-size:1.25rem;margin:36px 0 10px;padding-top:20px;border-top:2px solid var(--fg)}
 p.sub{color:var(--mut);margin:0 0 20px}
-form{display:flex;flex-direction:column;gap:10px;margin-bottom:20px}
+form,.stack{display:flex;flex-direction:column;gap:10px;margin-bottom:20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.row input{flex:1 1 110px;min-width:0}
 input,select,button{font:inherit;padding:12px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--fg)}
 button{background:var(--fg);color:var(--bg);cursor:pointer;border-color:var(--fg)}
 button.sm{padding:6px 12px;font-size:.9rem}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .item{border-top:1px solid var(--line);padding:14px 0}
-.item h2{font-size:1.05rem;margin:0 0 4px}
+.item h3{font-size:1.05rem;margin:0 0 4px}
 .meta{color:var(--mut);font-size:.85rem;margin-bottom:8px}
 .clip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
 .clip audio{flex:1 1 200px;min-width:0;max-width:100%}
-.clip a{color:var(--acc)}
+.clip a,.meta a{color:var(--acc)}
 .note{color:var(--mut);font-size:.9rem}
+#pl{width:100%}
 </style>
 </head>
 <body>
 <main>
 <h1>Sample Finder</h1>
-<p class="sub">Search Internet Archive audio for the words you need, then download the clips.</p>
+<p class="sub">Search Internet Archive for sample-safe audio, or import your own file and clip it.</p>
+
+<h2 class="sec">Search Internet Archive</h2>
 <form id="f">
   <input id="q" placeholder="Words to find, e.g. thunder" required autocomplete="off">
   <select id="lic">
@@ -43,38 +45,21 @@ button.sm{padding:6px 12px;font-size:.9rem}
   <button>Search</button>
 </form>
 <div id="out"><p class="note">Search to see results. Finding clips transcribes the audio, so it can take a minute.</p></div>
+
+<h2 class="sec">Import your own audio</h2>
+<p class="note">Only import audio you have the rights to use, such as your own recordings, stems you own, or licensed samples.</p>
+<div class="stack"><input type="file" id="file" accept="audio/*"></div>
+<div id="imsg"></div>
+<div id="imp" hidden>
+  <audio id="pl" controls></audio>
+  <p class="note">Play to the spot you want, tap Set start or Set end, then cut. Clips can be up to 120 seconds.</p>
+  <div class="row"><button type="button" class="sm" id="ss">Set start</button><input id="st" type="number" min="0" step="0.1" placeholder="Start (s)">
+  <button type="button" class="sm" id="se">Set end</button><input id="en" type="number" min="0" step="0.1" placeholder="End (s)"></div>
+  <button type="button" id="cutb">Cut clip</button>
+  <div class="row"><input id="kw" placeholder="Or find a word in the audio"><button type="button" id="fb">Find word</button></div>
+  <div id="impout"></div>
+</div>
 </main>
 <script>
-const out=document.getElementById("out"), qEl=document.getElementById("q");
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-document.getElementById("f").onsubmit=async e=>{
-  e.preventDefault();
-  out.innerHTML='<p class="note">Searching…</p>';
-  try{
-    const r=await fetch(`/api/search?q=${encodeURIComponent(qEl.value)}&license=${lic.value}`);
-    const items=await r.json();
-    if(!items.length){out.innerHTML='<p class="note">No matches with that license. Try other words or allow Creative Commons.</p>';return;}
-    out.innerHTML=items.map(i=>`<div class="item" data-id="${esc(i.identifier)}">
-      <h2>${esc(i.title)}</h2>
-      <div class="meta"><a href="${esc(i.licenseurl)}" target="_blank" rel="noopener">License</a> · <a href="https://archive.org/details/${esc(i.identifier)}" target="_blank" rel="noopener">Source</a></div>
-      <button class="sm">Find clips</button><div class="res"></div></div>`).join("");
-  }catch{out.innerHTML='<p class="note">Search failed. Check your connection and try again.</p>';}
-};
-out.onclick=async e=>{
-  if(e.target.tagName!=="BUTTON")return;
-  const item=e.target.closest(".item"), res=item.querySelector(".res");
-  e.target.disabled=true; res.innerHTML='<p class="note">Transcribing… this can take a minute.</p>';
-  try{
-    const r=await fetch(`/api/clips?id=${encodeURIComponent(item.dataset.id)}&q=${encodeURIComponent(qEl.value)}`);
-    if(!r.ok){res.innerHTML=`<p class="note">${esc((await r.json()).detail||"Could not process this item.")}</p>`;e.target.disabled=false;return;}
-    const clips=await r.json();
-    res.innerHTML=clips.length?clips.map(c=>`<div class="clip"><span>“${esc(c.word)}” at ${c.time}s</span>
-      <audio controls preload="none" src="${c.url}"></audio><a href="${c.url}" download>Download</a></div>`).join("")
-      :'<p class="note">Those words were not found in the audio.</p>';
-  }catch{res.innerHTML='<p class="note">Something went wrong. Try again.</p>';}
-  e.target.disabled=false;
-};
-if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js");
-</script>
-</body>
-</html>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&
