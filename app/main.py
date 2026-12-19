@@ -15,7 +15,7 @@ def whisper():
     global _model
     if _model is None:
         from faster_whisper import WhisperModel
-        _model = WhisperModel("base", compute_type="int8")
+        _model = WhisperModel("tiny", compute_type="int8")
     return _model
 
 def license_ok(url, mode):
